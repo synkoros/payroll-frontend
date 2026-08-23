@@ -1,0 +1,102 @@
+name: CD
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+# Ensure only one deploy runs at a time; don't cancel in-progress deploys
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  # Re-run verification before deploying (or make this depend on CI workflow via workflow_run)
+  build:
+    name: Build for deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.3
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: |
+          if [ -f pnpm-lock.yaml ]; then
+            pnpm install --frozen-lockfile
+          elif [ -f package-lock.json ]; then
+            npm ci
+          else
+            pnpm install
+          fi
+
+      - name: Type check
+        run: pnpm run typecheck
+
+      - name: Build
+        # For GitHub Pages project site: set FIGMA_PUBLIC_URL to your Pages URL.
+        # Example for https://synkoros.github.io/payroll-frontend/ :
+        #   FIGMA_PUBLIC_URL: https://synkoros.github.io/payroll-frontend
+        # If deploying to Vercel/Netlify/Cloudflare, leave unset (base = "/").
+        # Vite config reads process.env.FIGMA_PUBLIC_URL -> base (vite.config.ts:14)
+        run: pnpm run build
+        env:
+          FIGMA_PUBLIC_URL: ${{ vars.FIGMA_PUBLIC_URL || '' }}
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+      - name: Upload dist as generic artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: deploy-dist-${{ github.sha }}
+          path: dist/
+          retention-days: 7
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  # Optional: add your alternative deploy targets below
+  # deploy-vercel:
+  #   if: false # enable when Vercel is configured
+  #   needs: build
+  #   runs-on: ubuntu-latest
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #     - uses: amondnet/vercel-action@v25
+  #       with:
+  #         vercel-token: ${{ secrets.VERCEL_TOKEN }}
+  #         vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
+  #         vercel-project-id: ${{ secrets.VERCEL_PROJECT_ID }}
+  #         scope: ${{ secrets.VERCEL_ORG_ID }}

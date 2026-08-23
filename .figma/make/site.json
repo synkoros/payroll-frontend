@@ -1,0 +1,10 @@
+{
+  "description": "Streamline payroll management for Nepalese businesses with intuitive tools for salary calculations, anomaly detection, and payment processing, ensuring accuracy and compliance.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
